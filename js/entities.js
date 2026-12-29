@@ -28,7 +28,7 @@ class Ball {
   }
 
   update(substeps = 1) {
-    if (this.pocketed) return;
+    if (this.pocketed) return false;
 
     const dt = 1 / substeps;
     this.x += this.vx * dt;
@@ -41,22 +41,29 @@ class Ball {
     const minY = t.Y + this.radius;
     const maxY = t.Y + t.HEIGHT - this.radius;
     const e = CONFIG.PHYSICS.RESTITUTION_WALL;
+    let hitCushion = false;
 
     if (this.x < minX) {
       this.x = minX;
       this.vx = Math.abs(this.vx) * e;
+      hitCushion = true;
     } else if (this.x > maxX) {
       this.x = maxX;
       this.vx = -Math.abs(this.vx) * e;
+      hitCushion = true;
     }
 
     if (this.y < minY) {
       this.y = minY;
       this.vy = Math.abs(this.vy) * e;
+      hitCushion = true;
     } else if (this.y > maxY) {
       this.y = maxY;
       this.vy = -Math.abs(this.vy) * e;
+      hitCushion = true;
     }
+
+    return hitCushion;
   }
 
   applyFriction() {

@@ -10,6 +10,8 @@ class Game {
     this.levelIndex = 0;
     this.shotsLeft = 0;
     this.shotInProgress = false;
+    this.shotHitCushion = false;
+    this.shotFeedback = '';
 
     this.cueBall = null;
     this.balls = [];
@@ -49,6 +51,8 @@ class Game {
       this.cueBall.vy = vy;
       this.shotsLeft -= 1;
       this.shotInProgress = true;
+      this.shotHitCushion = false;
+      this.shotFeedback = '';
     };
 
     this.input.onAction = () => {
@@ -95,6 +99,8 @@ class Game {
     const level = LEVELS[index];
     this.shotsLeft = level.maxShots;
     this.shotInProgress = false;
+    this.shotHitCushion = false;
+    this.shotFeedback = '';
     this.input.cancelAim();
 
     this.cueBall = new Ball(level.cue.x, level.cue.y, CONFIG.COLORS.CUE_BALL, true, null);
@@ -114,7 +120,9 @@ class Game {
     const substeps = CONFIG.PHYSICS.SUBSTEPS;
     for (let s = 0; s < substeps; s++) {
       for (const ball of this.balls) {
-        ball.update(substeps / stepScale);
+        if (ball.update(substeps / stepScale)) {
+          this.shotHitCushion = true;
+        }
       }
       this._resolveBallCollisions();
       for (const ball of this.balls) {
@@ -194,6 +202,9 @@ class Game {
           ball.pocketed = true;
           ball.vx = 0;
           ball.vy = 0;
+          if (!ball.isCue) {
+            this.shotFeedback = this.shotHitCushion ? 'BANK!' : 'NOT A BANK';
+          }
           break;
         }
       }
@@ -437,6 +448,13 @@ class Game {
     ctx.textAlign = 'right';
     ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
     ctx.fillText(`Targets: ${remainingTargets}  |  [R] Restart`, CONFIG.CANVAS_WIDTH - 70, 26);
+
+    if (this.shotFeedback) {
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 20px Segoe UI, sans-serif';
+      ctx.fillStyle = this.shotFeedback === 'BANK!' ? CONFIG.COLORS.SUCCESS : CONFIG.COLORS.DANGER;
+      ctx.fillText(this.shotFeedback, CONFIG.CANVAS_WIDTH / 2, 54);
+    }
   }
 
   _drawTitleOverlay(ctx) {
