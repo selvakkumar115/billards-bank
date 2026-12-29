@@ -394,6 +394,29 @@ class Game {
     ctx.moveTo(sx, sy);
     ctx.lineTo(ex, ey);
     ctx.stroke();
+
+    // Power bar
+    const barW = 200;
+    const barH = 14;
+    const barX = (CONFIG.CANVAS_WIDTH - barW) / 2;
+    const barY = CONFIG.CANVAS_HEIGHT - 32;
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+
+    const pct = Math.max(0, Math.min(1, aim.powerRatio));
+    ctx.fillStyle = pct < 0.5 ? CONFIG.COLORS.SUCCESS : pct < 0.85 ? CONFIG.COLORS.ACCENT : CONFIG.COLORS.DANGER;
+    ctx.fillRect(barX, barY, barW * pct, barH);
+
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(barX, barY, barW, barH);
+
+    ctx.fillStyle = CONFIG.COLORS.TEXT_PRIMARY;
+    ctx.font = 'bold 11px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`POWER ${Math.round(pct * 100)}%`, CONFIG.CANVAS_WIDTH / 2, barY + barH / 2);
   }
 
   _drawHUD(ctx) {
