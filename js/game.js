@@ -525,25 +525,29 @@ class Game {
     const level = LEVELS[this.levelIndex];
     const remainingTargets = this.balls.filter((b) => !b.isCue && !b.pocketed).length;
 
+    // Top HUD bar background
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+    ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, 42);
+
     ctx.fillStyle = CONFIG.COLORS.TEXT_PRIMARY;
     ctx.font = 'bold 16px Segoe UI, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`Level ${level.id}/${LEVELS.length}: ${level.name}`, 70, 26);
+    ctx.fillText(`Level ${level.id}/${LEVELS.length}: ${level.name}`, 70, 22);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = this.shotsLeft <= 1 ? CONFIG.COLORS.DANGER : CONFIG.COLORS.ACCENT;
-    ctx.fillText(`Shots Left: ${this.shotsLeft}`, CONFIG.CANVAS_WIDTH / 2, 26);
+    ctx.fillText(`Shots: ${this.shotsLeft} / ${level.maxShots}`, CONFIG.CANVAS_WIDTH / 2, 22);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
-    ctx.fillText(`Targets: ${remainingTargets}  |  [R] Restart`, CONFIG.CANVAS_WIDTH - 70, 26);
+    ctx.fillText(`Targets: ${remainingTargets}  |  [R] Restart  |  [P] Pause`, CONFIG.CANVAS_WIDTH - 70, 22);
 
     if (this.shotFeedback) {
       ctx.textAlign = 'center';
       ctx.font = 'bold 20px Segoe UI, sans-serif';
       ctx.fillStyle = this.shotFeedback === 'BANK!' ? CONFIG.COLORS.SUCCESS : CONFIG.COLORS.DANGER;
-      ctx.fillText(this.shotFeedback, CONFIG.CANVAS_WIDTH / 2, 54);
+      ctx.fillText(this.shotFeedback, CONFIG.CANVAS_WIDTH / 2, 58);
     }
   }
 
