@@ -372,23 +372,113 @@ class Game {
     ctx.stroke();
   }
 
+  _castAimRay(ox, oy, dx, dy, maxDist) {
+    const r = CONFIG.PHYSICS.BALL_RADIUS;
+    const t = CONFIG.TABLE;
+    const minX = t.X + r;
+    const maxX = t.X + t.WIDTH - r;
+    const minY = t.Y + r;
+    const maxY = t.Y + t.HEIGHT - r;
+
+    let bestT = maxDist;
+    let hitType = 'none'; // 'none' | 'wallX' | 'wallY' | 'ball'
+
+    // Check cushion bounds
+    if (dx > 0.0001) {
+      const tx = (maxX - ox) / dx;
+      if (tx >= 0 && tx < bestT) { bestT = tx; hitType = 'wallX'; }
+    } else if (dx < -0.0001) {
+      const tx = (minX - ox) / dx;
+      if (tx >= 0 && tx < bestT) { bestT = tx; hitType = 'wallX'; }
+    }
+
+    if (dy > 0.0001) {
+      const ty = (maxY - oy) / dy;
+      if (ty >= 0 && ty < bestT) { bestT = ty; hitType = 'wallY'; }
+    } else if (dy < -0.0001) {
+      const ty = (minY - oy) / dy;
+      if (ty >= 0 && ty < bestT) { bestT = ty; hitType = 'wallY'; }
+    }
+
+    // Check target balls (circle-circle sweep of radius 2*r)
+    const hitRadius = r * 2;
+    const hitRadiusSq = hitRadius * hitRadius;
+    for (const ball of this.balls) {
+      if (ball.isCue || ball.pocketed) continue;
+      const fx = ox - ball.x;
+      const fy = oy - ball.y;
+      const b = 2 * (fx * dx + fy * dy);
+      const c = fx * fx + fy * fy - hitRadiusSq;
+      const disc = b * b - 4 * c;
+      if (disc >= 0) {
+        const tHit = (-b - Math.sqrt(disc)) * 0.5;
+        if (tHit >= 0 && tHit < bestT) {
+          bestT = tHit;
+          hitType = 'ball';
+        }
+      }
+    }
+
+    return {
+      x: ox + dx * bestT,
+      y: oy + dy * bestT,
+      hitType
+    };
+  }
+
+  _drawGhostBall(ctx, x, y) {
+    const r = CONFIG.PHYSICS.BALL_RADIUS;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fill();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   _drawAimGuide(ctx) {
     const aim = this.input.getAimVector();
     if (!aim || !this.cueBall || this.cueBall.pocketed) return;
 
     const cx = this.cueBall.x;
     const cy = this.cueBall.y;
-    const lineLen = 90 + aim.powerRatio * 140;
+    const dx = Math.cos(aim.angle);
+    const dy = Math.sin(aim.angle);
 
-    // Aiming dotted line
+    // Primary ray
+    const first = this._castAimRay(cx, cy, dx, dy, 1200);
+
     ctx.save();
     ctx.setLineDash([6, 6]);
     ctx.strokeStyle = CONFIG.COLORS.AIM_LINE;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(aim.angle) * lineLen, cy + Math.sin(aim.angle) * lineLen);
+    ctx.lineTo(first.x, first.y);
     ctx.stroke();
+
+    if (first.hitType === 'ball') {
+      this._drawGhostBall(ctx, first.x, first.y);
+    } else if (first.hitType === 'wallX' || first.hitType === 'wallY') {
+      // One cushion reflection
+      const rdx = first.hitType === 'wallX' ? -dx : dx;
+      const rdy = first.hitType === 'wallY' ? -dy : dy;
+      const second = this._castAimRay(first.x + rdx * 0.5, first.y + rdy * 0.5, rdx, rdy, 450);
+
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(first.x, first.y);
+      ctx.lineTo(second.x, second.y);
+      ctx.stroke();
+
+      if (second.hitType === 'ball') {
+        this._drawGhostBall(ctx, second.x, second.y);
+      }
+    }
     ctx.restore();
 
     // Cue stick behind cue ball
