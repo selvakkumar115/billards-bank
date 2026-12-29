@@ -201,9 +201,10 @@ class Game {
   }
 
   _evaluateTurnEnd() {
-    // If cue ball scratched, reset it
+    // If cue ball scratched, respawn at start and cost 1 extra shot
     if (this.cueBall.pocketed) {
       this.cueBall.resetToStart();
+      this.shotsLeft = Math.max(0, this.shotsLeft - 1);
     }
 
     const remainingTargets = this.balls.filter((b) => !b.isCue && !b.pocketed).length;
