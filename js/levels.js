@@ -54,17 +54,18 @@ const LEVELS = [
   },
   {
     id: 5,
-    name: 'Triangle Break',
+    name: 'Finale',
     maxShots: 6,
-    cue: { x: 220, y: 305 },
+    cue: { x: 200, y: 305 },
     balls: [
-      { x: 640, y: 305, color: '#eab308', number: 1 },
-      { x: 670, y: 288, color: '#ef4444', number: 2 },
-      { x: 670, y: 322, color: '#3b82f6', number: 3 }
+      { x: 660, y: 305, color: '#eab308', number: 1 },
+      { x: 690, y: 288, color: '#ef4444', number: 2 },
+      { x: 690, y: 322, color: '#3b82f6', number: 3 }
     ],
     bumpers: [
-      { x: 440, y: 140, w: 22, h: 90 },
-      { x: 440, y: 380, w: 22, h: 90 }
+      { x: 420, y: 130, w: 22, h: 90 },
+      { x: 420, y: 390, w: 22, h: 90 },
+      { x: 510, y: 255, w: 22, h: 100, moveY: 70, speed: 2.5 }
     ]
   }
 ];
