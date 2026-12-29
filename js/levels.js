@@ -3,11 +3,11 @@
 const LEVELS = [
   {
     id: 1,
-    name: 'Straight & Simple',
-    maxShots: 3,
-    cue: { x: 240, y: 305 },
+    name: 'Easy Pocket',
+    maxShots: 5,
+    cue: { x: 680, y: 220 },
     balls: [
-      { x: 640, y: 305, color: '#ef4444', number: 1 }
+      { x: 800, y: 140, color: '#ef4444', number: 1 }
     ],
     bumpers: []
   },
