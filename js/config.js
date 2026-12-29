@@ -24,7 +24,7 @@ const CONFIG = {
     MAX_SHOT_POWER: 18,
     MIN_DRAG_DIST: 12,
     MAX_DRAG_DIST: 160,
-    SUBSTEPS: 3
+    SUBSTEPS: 4
   },
 
   COLORS: {
