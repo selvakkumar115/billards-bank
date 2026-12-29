@@ -40,7 +40,7 @@ const LEVELS = [
   },
   {
     id: 4,
-    name: 'Corridor Bank',
+    name: 'Blocker',
     maxShots: 5,
     cue: { x: 190, y: 180 },
     balls: [
@@ -48,8 +48,8 @@ const LEVELS = [
       { x: 560, y: 180, color: '#ec4899', number: 6 }
     ],
     bumpers: [
-      { x: 360, y: 75, w: 24, h: 240 },
-      { x: 580, y: 295, w: 24, h: 240 }
+      { x: 360, y: 75, w: 24, h: 250 },
+      { x: 580, y: 285, w: 24, h: 250 }
     ]
   },
   {
