@@ -1,4 +1,50 @@
-// js/game.js — Core 2D Canvas game loop, physics, and rendering (plain script)
+// js/game.js — Core 2D Canvas game loop, physics, sound, and rendering (plain script)
+
+class SoundFX {
+  constructor() {
+    this.muted = false;
+    this.ctx = null;
+  }
+
+  _ensureCtx() {
+    if (this.muted) return null;
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  playTone(freq, duration = 0.08, type = 'sine', gainVal = 0.12) {
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + duration);
+  }
+
+  shoot() { this.playTone(180, 0.07, 'triangle', 0.16); }
+  ballHit() { this.playTone(520, 0.05, 'sine', 0.12); }
+  cushion() { this.playTone(130, 0.06, 'square', 0.08); }
+  pocket() { this.playTone(320, 0.14, 'sine', 0.15); }
+  win() {
+    this.playTone(523, 0.12, 'triangle', 0.14);
+    setTimeout(() => this.playTone(659, 0.16, 'triangle', 0.14), 100);
+  }
+  lose() { this.playTone(160, 0.25, 'sawtooth', 0.1); }
+}
 
 class Game {
   constructor(canvas) {
@@ -6,7 +52,7 @@ class Game {
     this.ctx = canvas.getContext('2d');
     this.input = new InputHandler(canvas);
 
-    this.state = 'MENU'; // MENU | PLAYING | PAUSED | WIN | LOSE
+    this.state = 'MENU'; // MENU | PLAYING | PAUSED | WIN | LOSE | HELP
     this.levelIndex = 0;
     this.shotsLeft = 0;
     this.shotInProgress = false;
@@ -18,6 +64,9 @@ class Game {
     this.clearedLevels = new Set();
     this.unlockedLevel = 0;
     this._loadProgress();
+
+    this.sound = new SoundFX();
+    this.prevStateBeforeHelp = 'MENU';
 
     this.cueBall = null;
     this.balls = [];
@@ -59,6 +108,7 @@ class Game {
       this.shotInProgress = true;
       this.shotHitCushion = false;
       this.shotFeedback = '';
+      this.sound.shoot();
     };
 
     this.input.onAction = () => {
@@ -79,6 +129,8 @@ class Game {
         }
       } else if (this.state === 'LOSE') {
         this.startLevel(this.levelIndex);
+      } else if (this.state === 'HELP') {
+        this.state = this.prevStateBeforeHelp;
       }
     };
 
@@ -101,6 +153,16 @@ class Game {
           this.input.cancelAim();
           this.state = 'MENU';
         }
+      } else if (e.key === 'h' || e.key === 'H') {
+        if (this.state === 'HELP') {
+          this.state = this.prevStateBeforeHelp;
+        } else if (this.state === 'MENU' || this.state === 'PLAYING' || this.state === 'PAUSED') {
+          this.input.cancelAim();
+          this.prevStateBeforeHelp = this.state;
+          this.state = 'HELP';
+        }
+      } else if (e.key === 'v' || e.key === 'V') {
+        this.sound.muted = !this.sound.muted;
       }
     });
   }
@@ -128,18 +190,17 @@ class Game {
   fixedUpdate(dt) {
     if (this.state !== 'PLAYING') return;
 
-    // Update shifting bumpers
     for (const bumper of this.bumpers) {
       bumper.update(dt);
     }
 
-    // 1/120s fixed step: scale per-60Hz-frame constants by dt * 60
     const stepScale = dt * 60;
     const substeps = CONFIG.PHYSICS.SUBSTEPS;
     for (let s = 0; s < substeps; s++) {
       for (const ball of this.balls) {
         if (ball.update(substeps / stepScale)) {
           this.shotHitCushion = true;
+          this.sound.cushion();
         }
       }
       this._resolveBallCollisions();
@@ -151,16 +212,13 @@ class Game {
       this._checkPockets();
     }
 
-    // Apply friction at 120Hz (two steps per 60Hz frame)
-    if (Math.random() < 1) {
-      for (const ball of this.balls) {
-        const friction = Math.pow(CONFIG.PHYSICS.FRICTION, stepScale);
-        ball.vx *= friction;
-        ball.vy *= friction;
-        if (Math.hypot(ball.vx, ball.vy) < CONFIG.PHYSICS.MIN_SPEED) {
-          ball.vx = 0;
-          ball.vy = 0;
-        }
+    for (const ball of this.balls) {
+      const friction = Math.pow(CONFIG.PHYSICS.FRICTION, stepScale);
+      ball.vx *= friction;
+      ball.vy *= friction;
+      if (Math.hypot(ball.vx, ball.vy) < CONFIG.PHYSICS.MIN_SPEED) {
+        ball.vx = 0;
+        ball.vy = 0;
       }
     }
 
@@ -169,6 +227,8 @@ class Game {
       if (this.outcomeTimer <= 0) {
         this.state = this.pendingOutcome;
         this.pendingOutcome = null;
+        if (this.state === 'WIN') this.sound.win();
+        if (this.state === 'LOSE') this.sound.lose();
       }
       return;
     }
@@ -215,6 +275,7 @@ class Game {
             a.vy -= impulse * ny;
             b.vx += impulse * nx;
             b.vy += impulse * ny;
+            this.sound.ballHit();
           }
         }
       }
@@ -229,6 +290,7 @@ class Game {
           ball.pocketed = true;
           ball.vx = 0;
           ball.vy = 0;
+          this.sound.pocket();
           if (!ball.isCue) {
             this.shotFeedback = this.shotHitCushion ? 'BANK!' : 'NOT A BANK';
           }
@@ -239,7 +301,6 @@ class Game {
   }
 
   _evaluateTurnEnd() {
-    // If cue ball scratched, respawn at start and cost 1 extra shot
     if (this.cueBall.pocketed) {
       this.cueBall.resetToStart();
       this.shotsLeft = Math.max(0, this.shotsLeft - 1);
@@ -267,7 +328,6 @@ class Game {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
-    // Background
     ctx.fillStyle = CONFIG.COLORS.BG;
     ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
@@ -275,6 +335,11 @@ class Game {
 
     if (this.state === 'MENU') {
       this._drawTitleOverlay(ctx);
+      return;
+    }
+
+    if (this.state === 'HELP') {
+      this._drawHelpOverlay(ctx);
       return;
     }
 
@@ -298,9 +363,9 @@ class Game {
       this._drawCenterBanner(ctx, 'PAUSED', 'Press P or Click to Resume  •  R to Restart  •  M for Menu', CONFIG.COLORS.ACCENT);
     } else if (this.state === 'WIN') {
       if (this.levelIndex + 1 < LEVELS.length) {
-        this._drawCenterBanner(ctx, 'YOU WIN!', 'Level Clear — Click or Press Space for Next Level', CONFIG.COLORS.SUCCESS);
+        this._drawCenterBanner(ctx, 'YOU WIN!', 'Level Clear — Click or Press Enter / Space for Next Level', CONFIG.COLORS.SUCCESS);
       } else {
-        this._drawCenterBanner(ctx, 'ALL 5 LEVELS CLEARED!', 'Click or Press Space to Play Again  •  M for Menu', CONFIG.COLORS.ACCENT);
+        this._drawCenterBanner(ctx, 'ALL 5 LEVELS CLEARED!', 'Click or Press Enter / Space to Play Again  •  M for Menu', CONFIG.COLORS.ACCENT);
       }
     } else if (this.state === 'LOSE') {
       this._drawCenterBanner(ctx, 'YOU LOSE', 'Out of Shots — Click or Press R / Space to Retry  •  M for Menu', CONFIG.COLORS.DANGER);
@@ -312,22 +377,17 @@ class Game {
     const r = t.RAIL_THICKNESS;
     const cushion = 10;
 
-    // Outer wooden rail
     ctx.fillStyle = CONFIG.COLORS.RAIL_OUTER;
     ctx.fillRect(t.X - r, t.Y - r, t.WIDTH + r * 2, t.HEIGHT + r * 2);
 
-    // Outer rail highlight border
     ctx.strokeStyle = CONFIG.COLORS.RAIL_INNER;
     ctx.lineWidth = 3;
     ctx.strokeRect(t.X - r + 1.5, t.Y - r + 1.5, t.WIDTH + r * 2 - 3, t.HEIGHT + r * 2 - 3);
 
-    // Felt surface
     ctx.fillStyle = CONFIG.COLORS.FELT;
     ctx.fillRect(t.X, t.Y, t.WIDTH, t.HEIGHT);
 
-    // Inner cushions (4 beveled green cushion strips along the rails)
     ctx.fillStyle = CONFIG.COLORS.FELT_LIGHT;
-    // Top cushion
     ctx.beginPath();
     ctx.moveTo(t.X + 18, t.Y);
     ctx.lineTo(t.X + t.WIDTH / 2 - 18, t.Y);
@@ -344,7 +404,6 @@ class Game {
     ctx.closePath();
     ctx.fill();
 
-    // Bottom cushion
     ctx.beginPath();
     ctx.moveTo(t.X + 18, t.Y + t.HEIGHT);
     ctx.lineTo(t.X + t.WIDTH / 2 - 18, t.Y + t.HEIGHT);
@@ -361,7 +420,6 @@ class Game {
     ctx.closePath();
     ctx.fill();
 
-    // Left cushion
     ctx.beginPath();
     ctx.moveTo(t.X, t.Y + 18);
     ctx.lineTo(t.X, t.Y + t.HEIGHT - 18);
@@ -370,7 +428,6 @@ class Game {
     ctx.closePath();
     ctx.fill();
 
-    // Right cushion
     ctx.beginPath();
     ctx.moveTo(t.X + t.WIDTH, t.Y + 18);
     ctx.lineTo(t.X + t.WIDTH, t.Y + t.HEIGHT - 18);
@@ -379,7 +436,6 @@ class Game {
     ctx.closePath();
     ctx.fill();
 
-    // Rail diamonds (sights)
     ctx.fillStyle = '#cbd5e1';
     const railMidYTop = t.Y - r / 2;
     const railMidYBot = t.Y + t.HEIGHT + r / 2;
@@ -393,7 +449,6 @@ class Game {
       }
     }
 
-    // Subtle baulk line & D-circle
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -415,9 +470,8 @@ class Game {
     const maxY = t.Y + t.HEIGHT - r;
 
     let bestT = maxDist;
-    let hitType = 'none'; // 'none' | 'wallX' | 'wallY' | 'ball'
+    let hitType = 'none';
 
-    // Check cushion bounds
     if (dx > 0.0001) {
       const tx = (maxX - ox) / dx;
       if (tx >= 0 && tx < bestT) { bestT = tx; hitType = 'wallX'; }
@@ -434,7 +488,6 @@ class Game {
       if (ty >= 0 && ty < bestT) { bestT = ty; hitType = 'wallY'; }
     }
 
-    // Check target balls (circle-circle sweep of radius 2*r)
     const hitRadius = r * 2;
     const hitRadiusSq = hitRadius * hitRadius;
     for (const ball of this.balls) {
@@ -483,7 +536,6 @@ class Game {
     const dx = Math.cos(aim.angle);
     const dy = Math.sin(aim.angle);
 
-    // Primary ray
     const first = this._castAimRay(cx, cy, dx, dy, 1200);
 
     ctx.save();
@@ -498,7 +550,6 @@ class Game {
     if (first.hitType === 'ball') {
       this._drawGhostBall(ctx, first.x, first.y);
     } else if (first.hitType === 'wallX' || first.hitType === 'wallY') {
-      // One cushion reflection
       const rdx = first.hitType === 'wallX' ? -dx : dx;
       const rdy = first.hitType === 'wallY' ? -dy : dy;
       const second = this._castAimRay(first.x + rdx * 0.5, first.y + rdy * 0.5, rdx, rdy, 450);
@@ -515,7 +566,6 @@ class Game {
     }
     ctx.restore();
 
-    // Cue stick behind cue ball
     const pullBack = 20 + aim.powerRatio * 45;
     const stickLen = 140;
     const sx = cx - Math.cos(aim.angle) * pullBack;
@@ -531,7 +581,6 @@ class Game {
     ctx.lineTo(ex, ey);
     ctx.stroke();
 
-    // Power bar
     const barW = 200;
     const barH = 14;
     const barX = (CONFIG.CANVAS_WIDTH - barW) / 2;
@@ -559,7 +608,6 @@ class Game {
     const level = LEVELS[this.levelIndex];
     const remainingTargets = this.balls.filter((b) => !b.isCue && !b.pocketed).length;
 
-    // Top HUD bar background
     ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
     ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, 42);
 
@@ -575,7 +623,7 @@ class Game {
 
     ctx.textAlign = 'right';
     ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
-    ctx.fillText(`Targets: ${remainingTargets}  |  [R] Restart  |  [P] Pause`, CONFIG.CANVAS_WIDTH - 70, 22);
+    ctx.fillText(`Targets: ${remainingTargets}  |  [R] Restart  |  [P] Pause  |  [H] Help`, CONFIG.CANVAS_WIDTH - 70, 22);
 
     if (this.shotFeedback) {
       ctx.textAlign = 'center';
@@ -594,21 +642,20 @@ class Game {
 
     ctx.fillStyle = CONFIG.COLORS.ACCENT;
     ctx.font = 'bold 54px Segoe UI, sans-serif';
-    ctx.fillText('BILLIARDS BANK', CONFIG.CANVAS_WIDTH / 2, 230);
+    ctx.fillText('BILLIARDS BANK', CONFIG.CANVAS_WIDTH / 2, 210);
 
     ctx.fillStyle = CONFIG.COLORS.TEXT_PRIMARY;
     ctx.font = '20px Segoe UI, sans-serif';
-    ctx.fillText('2D Canvas Bank-Shot Puzzle — Phase 1 (5 Levels)', CONFIG.CANVAS_WIDTH / 2, 290);
+    ctx.fillText('2D Canvas Bank-Shot Puzzle — Phase 1 (5 Levels)', CONFIG.CANVAS_WIDTH / 2, 270);
 
     ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
     ctx.font = '16px Segoe UI, sans-serif';
-    ctx.fillText('Drag to aim & shoot  •  Bank off rails & bumpers  •  R to restart', CONFIG.CANVAS_WIDTH / 2, 340);
+    ctx.fillText('Drag to aim & shoot  •  Bank off rails & bumpers  •  R to restart', CONFIG.CANVAS_WIDTH / 2, 320);
 
     ctx.fillStyle = CONFIG.COLORS.SUCCESS;
     ctx.font = 'bold 20px Segoe UI, sans-serif';
     ctx.fillText('Click a Level Below or Press Space to Start', CONFIG.CANVAS_WIDTH / 2, 385);
 
-    // Level select buttons (1..5)
     const btnW = 84;
     const btnH = 54;
     const gap = 16;
@@ -636,6 +683,40 @@ class Game {
       ctx.fillStyle = cleared ? CONFIG.COLORS.SUCCESS : unlocked ? CONFIG.COLORS.TEXT_MUTED : '#475569';
       ctx.fillText(cleared ? 'CLEARED' : unlocked ? 'PLAY' : 'LOCKED', bx + btnW / 2, startY + 40);
     }
+
+    ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
+    ctx.font = '14px Segoe UI, sans-serif';
+    ctx.fillText('Press [H] for Help & Rules  •  [V] Mute Sound', CONFIG.CANVAS_WIDTH / 2, 515);
+  }
+
+  _drawHelpOverlay(ctx) {
+    ctx.fillStyle = 'rgba(7, 10, 13, 0.86)';
+    ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = CONFIG.COLORS.ACCENT;
+    ctx.font = 'bold 36px Segoe UI, sans-serif';
+    ctx.fillText('HOW TO PLAY & RULES', CONFIG.CANVAS_WIDTH / 2, 110);
+
+    const lines = [
+      '• Drag & Release: Aim and set shot power from the cue ball.',
+      '• Bank Shot Rule: Hit a cushion before pocketing a target ball for a BANK!',
+      '• Scratch: Pocketing the white cue ball respawns it and costs 1 extra shot.',
+      '• Controls: [R] Restart  •  [P] Pause  •  [H] Help  •  [V] Mute Sound',
+      '• Progress: Clear all 5 levels to complete Phase 1.'
+    ];
+
+    ctx.fillStyle = CONFIG.COLORS.TEXT_PRIMARY;
+    ctx.font = '18px Segoe UI, sans-serif';
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, CONFIG.CANVAS_WIDTH / 2, 200 + idx * 46);
+    });
+
+    ctx.fillStyle = CONFIG.COLORS.SUCCESS;
+    ctx.font = 'bold 18px Segoe UI, sans-serif';
+    ctx.fillText('Click Anywhere or Press [H] / [Space] to Close', CONFIG.CANVAS_WIDTH / 2, 490);
   }
 
   _getClickedLevelButton(mx, my) {
