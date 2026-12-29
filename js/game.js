@@ -15,6 +15,10 @@ class Game {
     this.pendingOutcome = null; // 'WIN' | 'LOSE' | null
     this.outcomeTimer = 0;
 
+    this.clearedLevels = new Set();
+    this.unlockedLevel = 0;
+    this._loadProgress();
+
     this.cueBall = null;
     this.balls = [];
     this.pockets = [];
@@ -59,7 +63,12 @@ class Game {
 
     this.input.onAction = () => {
       if (this.state === 'MENU') {
-        this.startLevel(0);
+        const clickedLevel = this._getClickedLevelButton(this.input.mouse.x, this.input.mouse.y);
+        if (clickedLevel !== -1 && clickedLevel <= this.unlockedLevel) {
+          this.startLevel(clickedLevel);
+        } else if (clickedLevel === -1) {
+          this.startLevel(Math.min(this.unlockedLevel, LEVELS.length - 1));
+        }
       } else if (this.state === 'PAUSED') {
         this.state = 'PLAYING';
       } else if (this.state === 'WIN') {
@@ -238,6 +247,11 @@ class Game {
 
     const remainingTargets = this.balls.filter((b) => !b.isCue && !b.pocketed).length;
     if (remainingTargets === 0) {
+      this.clearedLevels.add(this.levelIndex);
+      if (this.levelIndex + 1 > this.unlockedLevel && this.levelIndex + 1 < LEVELS.length) {
+        this.unlockedLevel = this.levelIndex + 1;
+      }
+      this._saveProgress();
       this.pendingOutcome = 'WIN';
       this.outcomeTimer = 0.4;
       return;
@@ -592,7 +606,80 @@ class Game {
 
     ctx.fillStyle = CONFIG.COLORS.SUCCESS;
     ctx.font = 'bold 20px Segoe UI, sans-serif';
-    ctx.fillText('Click Anywhere or Press Space to Start', CONFIG.CANVAS_WIDTH / 2, 410);
+    ctx.fillText('Click a Level Below or Press Space to Start', CONFIG.CANVAS_WIDTH / 2, 385);
+
+    // Level select buttons (1..5)
+    const btnW = 84;
+    const btnH = 54;
+    const gap = 16;
+    const totalW = LEVELS.length * btnW + (LEVELS.length - 1) * gap;
+    const startX = (CONFIG.CANVAS_WIDTH - totalW) / 2;
+    const startY = 425;
+
+    for (let i = 0; i < LEVELS.length; i++) {
+      const bx = startX + i * (btnW + gap);
+      const unlocked = i <= this.unlockedLevel;
+      const cleared = this.clearedLevels.has(i);
+
+      ctx.fillStyle = cleared ? '#14532d' : unlocked ? '#1e293b' : '#0f172a';
+      ctx.fillRect(bx, startY, btnW, btnH);
+
+      ctx.strokeStyle = cleared ? CONFIG.COLORS.SUCCESS : unlocked ? CONFIG.COLORS.ACCENT : '#334155';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, startY, btnW, btnH);
+
+      ctx.fillStyle = unlocked ? CONFIG.COLORS.TEXT_PRIMARY : '#475569';
+      ctx.font = 'bold 18px Segoe UI, sans-serif';
+      ctx.fillText(`${i + 1}`, bx + btnW / 2, startY + 20);
+
+      ctx.font = '11px Segoe UI, sans-serif';
+      ctx.fillStyle = cleared ? CONFIG.COLORS.SUCCESS : unlocked ? CONFIG.COLORS.TEXT_MUTED : '#475569';
+      ctx.fillText(cleared ? 'CLEARED' : unlocked ? 'PLAY' : 'LOCKED', bx + btnW / 2, startY + 40);
+    }
+  }
+
+  _getClickedLevelButton(mx, my) {
+    const btnW = 84;
+    const btnH = 54;
+    const gap = 16;
+    const totalW = LEVELS.length * btnW + (LEVELS.length - 1) * gap;
+    const startX = (CONFIG.CANVAS_WIDTH - totalW) / 2;
+    const startY = 425;
+
+    for (let i = 0; i < LEVELS.length; i++) {
+      const bx = startX + i * (btnW + gap);
+      if (mx >= bx && mx <= bx + btnW && my >= startY && my <= startY + btnH) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  _loadProgress() {
+    try {
+      const raw = localStorage.getItem('billiards_bank_progress');
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (typeof data.unlockedLevel === 'number') {
+        this.unlockedLevel = Math.max(0, Math.min(LEVELS.length - 1, data.unlockedLevel));
+      }
+      if (Array.isArray(data.clearedLevels)) {
+        this.clearedLevels = new Set(data.clearedLevels);
+      }
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  _saveProgress() {
+    try {
+      localStorage.setItem('billiards_bank_progress', JSON.stringify({
+        unlockedLevel: this.unlockedLevel,
+        clearedLevels: Array.from(this.clearedLevels)
+      }));
+    } catch (_) {
+      // Ignore storage errors
+    }
   }
 
   _drawCenterBanner(ctx, title, subtitle, color) {
