@@ -12,6 +12,8 @@ class Game {
     this.shotInProgress = false;
     this.shotHitCushion = false;
     this.shotFeedback = '';
+    this.pendingOutcome = null; // 'WIN' | 'LOSE' | null
+    this.outcomeTimer = 0;
 
     this.cueBall = null;
     this.balls = [];
@@ -101,6 +103,8 @@ class Game {
     this.shotInProgress = false;
     this.shotHitCushion = false;
     this.shotFeedback = '';
+    this.pendingOutcome = null;
+    this.outcomeTimer = 0;
     this.input.cancelAim();
 
     this.cueBall = new Ball(level.cue.x, level.cue.y, CONFIG.COLORS.CUE_BALL, true, null);
@@ -144,6 +148,15 @@ class Game {
           ball.vy = 0;
         }
       }
+    }
+
+    if (this.pendingOutcome) {
+      this.outcomeTimer -= dt;
+      if (this.outcomeTimer <= 0) {
+        this.state = this.pendingOutcome;
+        this.pendingOutcome = null;
+      }
+      return;
     }
 
     const anyMoving = this.balls.some((b) => !b.pocketed && b.isMoving());
@@ -220,12 +233,14 @@ class Game {
 
     const remainingTargets = this.balls.filter((b) => !b.isCue && !b.pocketed).length;
     if (remainingTargets === 0) {
-      this.state = 'WIN';
+      this.pendingOutcome = 'WIN';
+      this.outcomeTimer = 0.4;
       return;
     }
 
     if (this.shotsLeft <= 0) {
-      this.state = 'LOSE';
+      this.pendingOutcome = 'LOSE';
+      this.outcomeTimer = 0.4;
     }
   }
 
