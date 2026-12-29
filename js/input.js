@@ -15,12 +15,14 @@ class InputHandler {
 
   _getCanvasPos(e) {
     const rect = this.canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      return { x: 0, y: 0 };
+    }
     const scaleX = this.canvas.width / rect.width;
     const scaleY = this.canvas.height / rect.height;
-    return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY
-    };
+    const x = Math.max(0, Math.min(this.canvas.width, (e.clientX - rect.left) * scaleX));
+    const y = Math.max(0, Math.min(this.canvas.height, (e.clientY - rect.top) * scaleY));
+    return { x, y };
   }
 
   _bindEvents() {

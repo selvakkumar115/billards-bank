@@ -264,21 +264,90 @@ class Game {
   _drawTable(ctx) {
     const t = CONFIG.TABLE;
     const r = t.RAIL_THICKNESS;
+    const cushion = 10;
 
     // Outer wooden rail
     ctx.fillStyle = CONFIG.COLORS.RAIL_OUTER;
     ctx.fillRect(t.X - r, t.Y - r, t.WIDTH + r * 2, t.HEIGHT + r * 2);
 
-    // Inner rail bevel
+    // Outer rail highlight border
     ctx.strokeStyle = CONFIG.COLORS.RAIL_INNER;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(t.X - 2, t.Y - 2, t.WIDTH + 4, t.HEIGHT + 4);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(t.X - r + 1.5, t.Y - r + 1.5, t.WIDTH + r * 2 - 3, t.HEIGHT + r * 2 - 3);
 
     // Felt surface
     ctx.fillStyle = CONFIG.COLORS.FELT;
     ctx.fillRect(t.X, t.Y, t.WIDTH, t.HEIGHT);
 
-    // Subtle center line & spot
+    // Inner cushions (4 beveled green cushion strips along the rails)
+    ctx.fillStyle = CONFIG.COLORS.FELT_LIGHT;
+    // Top cushion
+    ctx.beginPath();
+    ctx.moveTo(t.X + 18, t.Y);
+    ctx.lineTo(t.X + t.WIDTH / 2 - 18, t.Y);
+    ctx.lineTo(t.X + t.WIDTH / 2 - 24, t.Y + cushion);
+    ctx.lineTo(t.X + 24, t.Y + cushion);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(t.X + t.WIDTH / 2 + 18, t.Y);
+    ctx.lineTo(t.X + t.WIDTH - 18, t.Y);
+    ctx.lineTo(t.X + t.WIDTH - 24, t.Y + cushion);
+    ctx.lineTo(t.X + t.WIDTH / 2 + 24, t.Y + cushion);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bottom cushion
+    ctx.beginPath();
+    ctx.moveTo(t.X + 18, t.Y + t.HEIGHT);
+    ctx.lineTo(t.X + t.WIDTH / 2 - 18, t.Y + t.HEIGHT);
+    ctx.lineTo(t.X + t.WIDTH / 2 - 24, t.Y + t.HEIGHT - cushion);
+    ctx.lineTo(t.X + 24, t.Y + t.HEIGHT - cushion);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(t.X + t.WIDTH / 2 + 18, t.Y + t.HEIGHT);
+    ctx.lineTo(t.X + t.WIDTH - 18, t.Y + t.HEIGHT);
+    ctx.lineTo(t.X + t.WIDTH - 24, t.Y + t.HEIGHT - cushion);
+    ctx.lineTo(t.X + t.WIDTH / 2 + 24, t.Y + t.HEIGHT - cushion);
+    ctx.closePath();
+    ctx.fill();
+
+    // Left cushion
+    ctx.beginPath();
+    ctx.moveTo(t.X, t.Y + 18);
+    ctx.lineTo(t.X, t.Y + t.HEIGHT - 18);
+    ctx.lineTo(t.X + cushion, t.Y + t.HEIGHT - 24);
+    ctx.lineTo(t.X + cushion, t.Y + 24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Right cushion
+    ctx.beginPath();
+    ctx.moveTo(t.X + t.WIDTH, t.Y + 18);
+    ctx.lineTo(t.X + t.WIDTH, t.Y + t.HEIGHT - 18);
+    ctx.lineTo(t.X + t.WIDTH - cushion, t.Y + t.HEIGHT - 24);
+    ctx.lineTo(t.X + t.WIDTH - cushion, t.Y + 24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rail diamonds (sights)
+    ctx.fillStyle = '#cbd5e1';
+    const railMidYTop = t.Y - r / 2;
+    const railMidYBot = t.Y + t.HEIGHT + r / 2;
+    for (let i = 1; i <= 3; i++) {
+      const dx = t.X + (t.WIDTH * i) / 4;
+      if (i !== 2) {
+        ctx.beginPath();
+        ctx.arc(dx, railMidYTop, 3, 0, Math.PI * 2);
+        ctx.arc(dx, railMidYBot, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Subtle baulk line & D-circle
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 2;
     ctx.beginPath();
