@@ -143,11 +143,23 @@ class Pocket {
 }
 
 class Bumper {
-  constructor(x, y, w, h) {
+  constructor(x, y, w, h, moveY = 0, speed = 0) {
+    this.baseX = x;
+    this.baseY = y;
     this.x = x;
     this.y = y;
     this.w = w;
     this.h = h;
+    this.moveY = moveY;
+    this.speed = speed;
+    this.phase = 0;
+  }
+
+  update(dt) {
+    if (this.moveY !== 0 && this.speed !== 0) {
+      this.phase += dt * this.speed;
+      this.y = this.baseY + Math.sin(this.phase) * this.moveY;
+    }
   }
 
   collideBall(ball) {

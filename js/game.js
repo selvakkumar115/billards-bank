@@ -112,12 +112,17 @@ class Game {
       this.cueBall,
       ...level.balls.map((b) => new Ball(b.x, b.y, b.color, false, b.number))
     ];
-    this.bumpers = level.bumpers.map((bm) => new Bumper(bm.x, bm.y, bm.w, bm.h));
+    this.bumpers = level.bumpers.map((bm) => new Bumper(bm.x, bm.y, bm.w, bm.h, bm.moveY || 0, bm.speed || 0));
     this.state = 'PLAYING';
   }
 
   fixedUpdate(dt) {
     if (this.state !== 'PLAYING') return;
+
+    // Update shifting bumpers
+    for (const bumper of this.bumpers) {
+      bumper.update(dt);
+    }
 
     // 1/120s fixed step: scale per-60Hz-frame constants by dt * 60
     const stepScale = dt * 60;

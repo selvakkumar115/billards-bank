@@ -13,14 +13,14 @@ const LEVELS = [
   },
   {
     id: 2,
-    name: 'Single Bank',
+    name: 'Shifting Bank',
     maxShots: 4,
     cue: { x: 220, y: 400 },
     balls: [
       { x: 700, y: 400, color: '#f59e0b', number: 2 }
     ],
     bumpers: [
-      { x: 450, y: 240, w: 26, h: 240 }
+      { x: 450, y: 220, w: 26, h: 160, moveY: 90, speed: 2.2 }
     ]
   },
   {
