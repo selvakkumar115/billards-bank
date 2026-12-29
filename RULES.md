@@ -6,6 +6,8 @@ Sink all target object balls into the pockets within the shot limit for each lev
 ## Controls
 - **Aim & Shoot**: Click and drag backward from the cue ball (or anywhere on the table) to set aim direction and power, then release to shoot.
 - **Cancel Shot**: Drag back near the cue ball (below minimum power) or press `Esc` / right-click while aiming.
+- **Pause / Resume**: Press `P`.
+- **Return to Menu**: Press `M` from Pause, Win, or Lose screens.
 - **Restart Level**: Press `R`.
 - **Start / Next Level**: Click the canvas or press `Space` / `Enter` on the Title or Level Clear screen.
 

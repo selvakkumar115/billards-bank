@@ -6,7 +6,7 @@ class Game {
     this.ctx = canvas.getContext('2d');
     this.input = new InputHandler(canvas);
 
-    this.state = 'TITLE'; // TITLE | PLAYING | LEVEL_CLEAR | GAME_OVER | VICTORY
+    this.state = 'MENU'; // MENU | PLAYING | PAUSED | WIN | LOSE
     this.levelIndex = 0;
     this.shotsLeft = 0;
     this.shotInProgress = false;
@@ -52,26 +52,42 @@ class Game {
     };
 
     this.input.onAction = () => {
-      if (this.state === 'TITLE') {
+      if (this.state === 'MENU') {
         this.startLevel(0);
-      } else if (this.state === 'LEVEL_CLEAR') {
+      } else if (this.state === 'PAUSED') {
+        this.state = 'PLAYING';
+      } else if (this.state === 'WIN') {
         if (this.levelIndex + 1 < LEVELS.length) {
           this.startLevel(this.levelIndex + 1);
         } else {
-          this.state = 'VICTORY';
+          this.startLevel(0);
         }
-      } else if (this.state === 'GAME_OVER') {
+      } else if (this.state === 'LOSE') {
         this.startLevel(this.levelIndex);
-      } else if (this.state === 'VICTORY') {
-        this.startLevel(0);
       }
     };
 
     this.input.onRestart = () => {
-      if (this.state === 'PLAYING' || this.state === 'GAME_OVER') {
+      if (this.state === 'PLAYING' || this.state === 'PAUSED' || this.state === 'LOSE') {
         this.startLevel(this.levelIndex);
       }
     };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'p' || e.key === 'P') {
+        if (this.state === 'PLAYING') {
+          this.input.cancelAim();
+          this.state = 'PAUSED';
+        } else if (this.state === 'PAUSED') {
+          this.state = 'PLAYING';
+        }
+      } else if (e.key === 'm' || e.key === 'M') {
+        if (this.state === 'PAUSED' || this.state === 'WIN' || this.state === 'LOSE') {
+          this.input.cancelAim();
+          this.state = 'MENU';
+        }
+      }
+    });
   }
 
   startLevel(index) {
@@ -90,13 +106,15 @@ class Game {
     this.state = 'PLAYING';
   }
 
-  update() {
+  fixedUpdate(dt) {
     if (this.state !== 'PLAYING') return;
 
+    // 1/120s fixed step: scale per-60Hz-frame constants by dt * 60
+    const stepScale = dt * 60;
     const substeps = CONFIG.PHYSICS.SUBSTEPS;
     for (let s = 0; s < substeps; s++) {
       for (const ball of this.balls) {
-        ball.update(substeps);
+        ball.update(substeps / stepScale);
       }
       this._resolveBallCollisions();
       for (const ball of this.balls) {
@@ -107,8 +125,17 @@ class Game {
       this._checkPockets();
     }
 
-    for (const ball of this.balls) {
-      ball.applyFriction();
+    // Apply friction at 120Hz (two steps per 60Hz frame)
+    if (Math.random() < 1) {
+      for (const ball of this.balls) {
+        const friction = Math.pow(CONFIG.PHYSICS.FRICTION, stepScale);
+        ball.vx *= friction;
+        ball.vy *= friction;
+        if (Math.hypot(ball.vx, ball.vy) < CONFIG.PHYSICS.MIN_SPEED) {
+          ball.vx = 0;
+          ball.vy = 0;
+        }
+      }
     }
 
     const anyMoving = this.balls.some((b) => !b.pocketed && b.isMoving());
@@ -181,16 +208,12 @@ class Game {
 
     const remainingTargets = this.balls.filter((b) => !b.isCue && !b.pocketed).length;
     if (remainingTargets === 0) {
-      if (this.levelIndex + 1 < LEVELS.length) {
-        this.state = 'LEVEL_CLEAR';
-      } else {
-        this.state = 'VICTORY';
-      }
+      this.state = 'WIN';
       return;
     }
 
     if (this.shotsLeft <= 0) {
-      this.state = 'GAME_OVER';
+      this.state = 'LOSE';
     }
   }
 
@@ -204,7 +227,7 @@ class Game {
 
     this._drawTable(ctx);
 
-    if (this.state === 'TITLE') {
+    if (this.state === 'MENU') {
       this._drawTitleOverlay(ctx);
       return;
     }
@@ -225,12 +248,16 @@ class Game {
 
     this._drawHUD(ctx);
 
-    if (this.state === 'LEVEL_CLEAR') {
-      this._drawCenterBanner(ctx, 'LEVEL CLEAR!', 'Click or Press Space for Next Level', CONFIG.COLORS.SUCCESS);
-    } else if (this.state === 'GAME_OVER') {
-      this._drawCenterBanner(ctx, 'OUT OF SHOTS', 'Click or Press R / Space to Retry', CONFIG.COLORS.DANGER);
-    } else if (this.state === 'VICTORY') {
-      this._drawCenterBanner(ctx, 'PHASE 1 COMPLETE!', 'All 5 Levels Cleared — Click or Press Space to Replay', CONFIG.COLORS.ACCENT);
+    if (this.state === 'PAUSED') {
+      this._drawCenterBanner(ctx, 'PAUSED', 'Press P or Click to Resume  •  R to Restart  •  M for Menu', CONFIG.COLORS.ACCENT);
+    } else if (this.state === 'WIN') {
+      if (this.levelIndex + 1 < LEVELS.length) {
+        this._drawCenterBanner(ctx, 'YOU WIN!', 'Level Clear — Click or Press Space for Next Level', CONFIG.COLORS.SUCCESS);
+      } else {
+        this._drawCenterBanner(ctx, 'ALL 5 LEVELS CLEARED!', 'Click or Press Space to Play Again  •  M for Menu', CONFIG.COLORS.ACCENT);
+      }
+    } else if (this.state === 'LOSE') {
+      this._drawCenterBanner(ctx, 'YOU LOSE', 'Out of Shots — Click or Press R / Space to Retry  •  M for Menu', CONFIG.COLORS.DANGER);
     }
   }
 
