@@ -25,7 +25,7 @@ const LEVELS = [
   },
   {
     id: 3,
-    name: 'Twin Targets',
+    name: 'Medium Bumpers',
     maxShots: 5,
     cue: { x: 200, y: 305 },
     balls: [
@@ -33,7 +33,9 @@ const LEVELS = [
       { x: 680, y: 400, color: '#10b981', number: 4 }
     ],
     bumpers: [
-      { x: 470, y: 255, w: 24, h: 100 }
+      { x: 420, y: 170, w: 24, h: 110 },
+      { x: 420, y: 330, w: 24, h: 110 },
+      { x: 540, y: 255, w: 24, h: 100 }
     ]
   },
   {
