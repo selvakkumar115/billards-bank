@@ -1,0 +1,361 @@
+// js/game.js — Core 2D Canvas game loop, physics, and rendering (plain script)
+
+class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.input = new InputHandler(canvas);
+
+    this.state = 'TITLE'; // TITLE | PLAYING | LEVEL_CLEAR | GAME_OVER | VICTORY
+    this.levelIndex = 0;
+    this.shotsLeft = 0;
+    this.shotInProgress = false;
+
+    this.cueBall = null;
+    this.balls = [];
+    this.pockets = [];
+    this.bumpers = [];
+
+    this._initPockets();
+    this._bindInput();
+  }
+
+  _initPockets() {
+    const t = CONFIG.TABLE;
+    const inset = 6;
+    const left = t.X + inset;
+    const right = t.X + t.WIDTH - inset;
+    const top = t.Y + inset;
+    const bottom = t.Y + t.HEIGHT - inset;
+    const midX = t.X + t.WIDTH / 2;
+
+    this.pockets = [
+      new Pocket(left, top),
+      new Pocket(midX, top - 4),
+      new Pocket(right, top),
+      new Pocket(left, bottom),
+      new Pocket(midX, bottom + 4),
+      new Pocket(right, bottom)
+    ];
+  }
+
+  _bindInput() {
+    this.input.onShoot = (vx, vy) => {
+      if (this.state !== 'PLAYING') return;
+      if (this.shotInProgress || this.shotsLeft <= 0) return;
+      if (!this.cueBall || this.cueBall.pocketed) return;
+
+      this.cueBall.vx = vx;
+      this.cueBall.vy = vy;
+      this.shotsLeft -= 1;
+      this.shotInProgress = true;
+    };
+
+    this.input.onAction = () => {
+      if (this.state === 'TITLE') {
+        this.startLevel(0);
+      } else if (this.state === 'LEVEL_CLEAR') {
+        if (this.levelIndex + 1 < LEVELS.length) {
+          this.startLevel(this.levelIndex + 1);
+        } else {
+          this.state = 'VICTORY';
+        }
+      } else if (this.state === 'GAME_OVER') {
+        this.startLevel(this.levelIndex);
+      } else if (this.state === 'VICTORY') {
+        this.startLevel(0);
+      }
+    };
+
+    this.input.onRestart = () => {
+      if (this.state === 'PLAYING' || this.state === 'GAME_OVER') {
+        this.startLevel(this.levelIndex);
+      }
+    };
+  }
+
+  startLevel(index) {
+    this.levelIndex = index;
+    const level = LEVELS[index];
+    this.shotsLeft = level.maxShots;
+    this.shotInProgress = false;
+    this.input.cancelAim();
+
+    this.cueBall = new Ball(level.cue.x, level.cue.y, CONFIG.COLORS.CUE_BALL, true, null);
+    this.balls = [
+      this.cueBall,
+      ...level.balls.map((b) => new Ball(b.x, b.y, b.color, false, b.number))
+    ];
+    this.bumpers = level.bumpers.map((bm) => new Bumper(bm.x, bm.y, bm.w, bm.h));
+    this.state = 'PLAYING';
+  }
+
+  update() {
+    if (this.state !== 'PLAYING') return;
+
+    const substeps = CONFIG.PHYSICS.SUBSTEPS;
+    for (let s = 0; s < substeps; s++) {
+      for (const ball of this.balls) {
+        ball.update(substeps);
+      }
+      this._resolveBallCollisions();
+      for (const ball of this.balls) {
+        for (const bumper of this.bumpers) {
+          bumper.collideBall(ball);
+        }
+      }
+      this._checkPockets();
+    }
+
+    for (const ball of this.balls) {
+      ball.applyFriction();
+    }
+
+    const anyMoving = this.balls.some((b) => !b.pocketed && b.isMoving());
+    if (this.shotInProgress && !anyMoving) {
+      this.shotInProgress = false;
+      this._evaluateTurnEnd();
+    }
+  }
+
+  _resolveBallCollisions() {
+    const e = CONFIG.PHYSICS.RESTITUTION_BALL;
+    for (let i = 0; i < this.balls.length; i++) {
+      const a = this.balls[i];
+      if (a.pocketed) continue;
+
+      for (let j = i + 1; j < this.balls.length; j++) {
+        const b = this.balls[j];
+        if (b.pocketed) continue;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = a.radius + b.radius;
+
+        if (dist < minDist && dist > 0.0001) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = (minDist - dist) * 0.5;
+
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+
+          const rvx = b.vx - a.vx;
+          const rvy = b.vy - a.vy;
+          const velAlongNormal = rvx * nx + rvy * ny;
+
+          if (velAlongNormal < 0) {
+            const impulse = -(1 + e) * velAlongNormal * 0.5;
+            a.vx -= impulse * nx;
+            a.vy -= impulse * ny;
+            b.vx += impulse * nx;
+            b.vy += impulse * ny;
+          }
+        }
+      }
+    }
+  }
+
+  _checkPockets() {
+    for (const ball of this.balls) {
+      if (ball.pocketed) continue;
+      for (const pocket of this.pockets) {
+        if (pocket.contains(ball)) {
+          ball.pocketed = true;
+          ball.vx = 0;
+          ball.vy = 0;
+          break;
+        }
+      }
+    }
+  }
+
+  _evaluateTurnEnd() {
+    // If cue ball scratched, reset it
+    if (this.cueBall.pocketed) {
+      this.cueBall.resetToStart();
+    }
+
+    const remainingTargets = this.balls.filter((b) => !b.isCue && !b.pocketed).length;
+    if (remainingTargets === 0) {
+      if (this.levelIndex + 1 < LEVELS.length) {
+        this.state = 'LEVEL_CLEAR';
+      } else {
+        this.state = 'VICTORY';
+      }
+      return;
+    }
+
+    if (this.shotsLeft <= 0) {
+      this.state = 'GAME_OVER';
+    }
+  }
+
+  render() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+    // Background
+    ctx.fillStyle = CONFIG.COLORS.BG;
+    ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+    this._drawTable(ctx);
+
+    if (this.state === 'TITLE') {
+      this._drawTitleOverlay(ctx);
+      return;
+    }
+
+    for (const pocket of this.pockets) {
+      pocket.draw(ctx);
+    }
+    for (const bumper of this.bumpers) {
+      bumper.draw(ctx);
+    }
+    for (const ball of this.balls) {
+      ball.draw(ctx);
+    }
+
+    if (this.state === 'PLAYING' && !this.shotInProgress) {
+      this._drawAimGuide(ctx);
+    }
+
+    this._drawHUD(ctx);
+
+    if (this.state === 'LEVEL_CLEAR') {
+      this._drawCenterBanner(ctx, 'LEVEL CLEAR!', 'Click or Press Space for Next Level', CONFIG.COLORS.SUCCESS);
+    } else if (this.state === 'GAME_OVER') {
+      this._drawCenterBanner(ctx, 'OUT OF SHOTS', 'Click or Press R / Space to Retry', CONFIG.COLORS.DANGER);
+    } else if (this.state === 'VICTORY') {
+      this._drawCenterBanner(ctx, 'PHASE 1 COMPLETE!', 'All 5 Levels Cleared — Click or Press Space to Replay', CONFIG.COLORS.ACCENT);
+    }
+  }
+
+  _drawTable(ctx) {
+    const t = CONFIG.TABLE;
+    const r = t.RAIL_THICKNESS;
+
+    // Outer wooden rail
+    ctx.fillStyle = CONFIG.COLORS.RAIL_OUTER;
+    ctx.fillRect(t.X - r, t.Y - r, t.WIDTH + r * 2, t.HEIGHT + r * 2);
+
+    // Inner rail bevel
+    ctx.strokeStyle = CONFIG.COLORS.RAIL_INNER;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(t.X - 2, t.Y - 2, t.WIDTH + 4, t.HEIGHT + 4);
+
+    // Felt surface
+    ctx.fillStyle = CONFIG.COLORS.FELT;
+    ctx.fillRect(t.X, t.Y, t.WIDTH, t.HEIGHT);
+
+    // Subtle center line & spot
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(t.X + t.WIDTH * 0.28, t.Y);
+    ctx.lineTo(t.X + t.WIDTH * 0.28, t.Y + t.HEIGHT);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(t.X + t.WIDTH * 0.28, t.Y + t.HEIGHT / 2, 48, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  _drawAimGuide(ctx) {
+    const aim = this.input.getAimVector();
+    if (!aim || !this.cueBall || this.cueBall.pocketed) return;
+
+    const cx = this.cueBall.x;
+    const cy = this.cueBall.y;
+    const lineLen = 90 + aim.powerRatio * 140;
+
+    // Aiming dotted line
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = CONFIG.COLORS.AIM_LINE;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(aim.angle) * lineLen, cy + Math.sin(aim.angle) * lineLen);
+    ctx.stroke();
+    ctx.restore();
+
+    // Cue stick behind cue ball
+    const pullBack = 20 + aim.powerRatio * 45;
+    const stickLen = 140;
+    const sx = cx - Math.cos(aim.angle) * pullBack;
+    const sy = cy - Math.sin(aim.angle) * pullBack;
+    const ex = sx - Math.cos(aim.angle) * stickLen;
+    const ey = sy - Math.sin(aim.angle) * stickLen;
+
+    ctx.strokeStyle = CONFIG.COLORS.CUE_STICK;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+
+  _drawHUD(ctx) {
+    const level = LEVELS[this.levelIndex];
+    const remainingTargets = this.balls.filter((b) => !b.isCue && !b.pocketed).length;
+
+    ctx.fillStyle = CONFIG.COLORS.TEXT_PRIMARY;
+    ctx.font = 'bold 16px Segoe UI, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Level ${level.id}/${LEVELS.length}: ${level.name}`, 70, 26);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = this.shotsLeft <= 1 ? CONFIG.COLORS.DANGER : CONFIG.COLORS.ACCENT;
+    ctx.fillText(`Shots Left: ${this.shotsLeft}`, CONFIG.CANVAS_WIDTH / 2, 26);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
+    ctx.fillText(`Targets: ${remainingTargets}  |  [R] Restart`, CONFIG.CANVAS_WIDTH - 70, 26);
+  }
+
+  _drawTitleOverlay(ctx) {
+    ctx.fillStyle = 'rgba(7, 10, 13, 0.72)';
+    ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = CONFIG.COLORS.ACCENT;
+    ctx.font = 'bold 54px Segoe UI, sans-serif';
+    ctx.fillText('BILLIARDS BANK', CONFIG.CANVAS_WIDTH / 2, 230);
+
+    ctx.fillStyle = CONFIG.COLORS.TEXT_PRIMARY;
+    ctx.font = '20px Segoe UI, sans-serif';
+    ctx.fillText('2D Canvas Bank-Shot Puzzle — Phase 1 (5 Levels)', CONFIG.CANVAS_WIDTH / 2, 290);
+
+    ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
+    ctx.font = '16px Segoe UI, sans-serif';
+    ctx.fillText('Drag to aim & shoot  •  Bank off rails & bumpers  •  R to restart', CONFIG.CANVAS_WIDTH / 2, 340);
+
+    ctx.fillStyle = CONFIG.COLORS.SUCCESS;
+    ctx.font = 'bold 20px Segoe UI, sans-serif';
+    ctx.fillText('Click Anywhere or Press Space to Start', CONFIG.CANVAS_WIDTH / 2, 410);
+  }
+
+  _drawCenterBanner(ctx, title, subtitle, color) {
+    ctx.fillStyle = 'rgba(7, 10, 13, 0.72)';
+    ctx.fillRect(0, 0, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = color;
+    ctx.font = 'bold 42px Segoe UI, sans-serif';
+    ctx.fillText(title, CONFIG.CANVAS_WIDTH / 2, 270);
+
+    ctx.fillStyle = CONFIG.COLORS.TEXT_PRIMARY;
+    ctx.font = '18px Segoe UI, sans-serif';
+    ctx.fillText(subtitle, CONFIG.CANVAS_WIDTH / 2, 330);
+  }
+}
